@@ -5,6 +5,7 @@ use anyhow::{anyhow, bail, Context, Result};
 use log::debug;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 use std::sync::Arc;
@@ -201,6 +202,19 @@ fn get_platforms_from_plugin(plugin: &str) -> Result<BTreeMap<String, Box<dyn Pl
         .collect()
 }
 
+#[cfg(unix)]
+fn is_executable(path: &std::path::Path) -> bool {
+    path.metadata()
+        .map(|m| m.permissions().mode() & 0o111 != 0)
+        .unwrap_or(false)
+}
+
+#[cfg(windows)]
+fn is_executable(_path: &std::path::Path) -> bool {
+    // On Windows, files are considered executable (caller already verified it's a file)
+    true
+}
+
 // dinghy will auto-detect any executable in the PATH that starts with `cargo-dinghy-` and try to
 // use it as a plugin.
 fn auto_detect_plugins() -> Vec<String> {
@@ -213,11 +227,8 @@ fn auto_detect_plugins() -> Vec<String> {
                     let path = entry.path();
                     if let Some(file_name) = path.file_name().and_then(|name| name.to_str()) {
                         if file_name.starts_with("cargo-dinghy-")
-                            && (path.is_file()
-                                && path
-                                    .metadata()
-                                    .map(|m| m.permissions().mode() & 0o111 != 0)
-                                    .unwrap_or(false))
+                            && path.is_file()
+                            && is_executable(&path)
                         {
                             binaries.push(file_name.to_string());
                         }
